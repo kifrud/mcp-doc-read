@@ -1,6 +1,8 @@
 import { readdir, realpath, open } from 'fs/promises'
 import path from 'path'
 
+export class DocError extends Error {}
+
 const ROOT = path.resolve(process.env.DOCS_ROOT ?? '/docs')
 const EXTENSIONS = new Set([
   '.txt',
@@ -18,11 +20,11 @@ async function resolveSafe(relative: string) {
   try {
     full = await realpath(path.resolve(root, relative))
   } catch {
-    throw new Error(`Not found: ${relative}`)
+    throw new DocError(`Not found: ${relative}`)
   }
   const rel = path.relative(root, full)
   if (rel === '..' || rel.startsWith('..' + path.sep) || path.isAbsolute(rel)) {
-    throw new Error('Access denied')
+    throw new DocError('Access denied')
   }
   return full
 }
@@ -60,4 +62,37 @@ export async function readDocument(relative: string) {
   } finally {
     await handle.close()
   }
+}
+
+interface Match {
+  path: string
+  line: number
+  text: string
+}
+
+export async function searchDocuments(query: string, limit: number) {
+  const q = query.toLowerCase()
+  const matches: Match[] = []
+
+  const skipped: string[] = []
+
+  for (const file of await listDocuments()) {
+    let res = ''
+    try {
+      res = await readDocument(file)
+    } catch {
+      skipped.push(file)
+    }
+
+    if (file.toLowerCase().match(q))
+      matches.push({ path: file, line: 0, text: 'filename' })
+
+    res.split('\n').forEach((text, i) => {
+      if (text.toLowerCase().includes(q)) {
+        matches.push({ path: file, line: i, text: text.trim().slice(0, 256) })
+      }
+    })
+    if (matches.length >= limit) break
+  }
+  return { matches: matches.slice(0, limit), skipped }
 }
