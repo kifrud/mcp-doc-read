@@ -102,12 +102,16 @@ export async function searchDocuments(query: string, limit: number) {
       skipped.push(file)
     }
 
-    if (file.toLowerCase().match(q))
+    if (file.toLowerCase().includes(q))
       matches.push({ path: file, line: 0, text: 'filename' })
 
     res.split('\n').forEach((text, i) => {
       if (text.toLowerCase().includes(q)) {
-        matches.push({ path: file, line: i, text: text.trim().slice(0, 256) })
+        matches.push({
+          path: file,
+          line: i + 1,
+          text: text.trim().slice(0, 256),
+        })
       }
     })
     if (matches.length >= limit) break
