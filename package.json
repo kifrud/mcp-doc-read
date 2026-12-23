@@ -4,7 +4,7 @@
   "description": "",
   "main": "index.js",
   "bin": {
-    "weather": "./build/index.js"
+    "docs": "./dist/index.js"
   },
   "scripts": {
     "build": "tsc && node -e \"require('fs').chmodSync('build/index.js', '755')\""
