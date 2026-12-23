@@ -1,4 +1,4 @@
-import { readdir, realpath, open } from 'fs/promises'
+import { readdir, realpath, open, stat } from 'fs/promises'
 import path from 'path'
 
 export class DocError extends Error {}
@@ -13,6 +13,8 @@ const EXTENSIONS = new Set([
   '.yaml',
   '.yml',
 ])
+
+const MAX_BYTES = 1024 * 1024
 
 async function resolveSafe(relative: string) {
   const root = await realpath(ROOT)
@@ -36,6 +38,9 @@ export async function listDocuments(folder = '.') {
   const root = await realpath(ROOT)
   const start = await resolveSafe(folder)
 
+  if (!(await stat(start)).isDirectory())
+    throw new DocError(`Not a folder: ${folder}`)
+
   const found: string[] = []
   async function rec(dir: string) {
     for (const entry of await readdir(dir, { withFileTypes: true })) {
@@ -53,11 +58,24 @@ export async function listDocuments(folder = '.') {
 
 export async function readDocument(relative: string) {
   const full = await resolveSafe(relative)
+  const hidden = path
+    .relative(await realpath(ROOT), full)
+    .split(path.sep)
+    .some(p => p.startsWith('.'))
+
+  if (hidden || !allowed(full))
+    throw new DocError('File type or hidden file not allowed')
+  if (!(await stat(full)).isFile())
+    throw new DocError(`Not a file: ${relative}`)
 
   const handle = await open(full, 'r')
 
   try {
+    const { size } = await handle.stat()
+    if (size > MAX_BYTES)
+      throw new DocError(`File too large (${size} bytes, max ${MAX_BYTES})`)
     const text = await handle.readFile('utf-8')
+    if (text.includes('\0')) throw new DocError('Binary file rejected')
     return text
   } finally {
     await handle.close()
